@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+<title>Brush generators</title>
+<meta name="claude:search" content="A tool that generates Quake 3 .map brush geometry for Urban Terror and other id Tech 3 maps: cylinders, discs, gears, pipes and ramps, bowls, volcanoes, funnels, corkscrews and sine-wave terrain. Pick a shape, set its dimensions, and copy the brushes into Radiant. A port of Nerius Landys's Java map generators. Looks like a compact engineering tool with a parameter form beside a text output.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  /* Layout: a narrow list of shapes on the left, then parameters and output side by side.
+     Below ~56rem the list becomes a select and the two panels stack. */
+  :root {
+    --bg: #eff1f3;
+    --surface: #ffffff;
+    --surface-2: #e6e9ed;
+    --ink: #17202a;
+    --muted: #586674;
+    --line: #d3d9e0;
+    --accent: #0a6b78;
+    --accent-ink: #ffffff;
+    --accent-soft: #d9edf0;
+    --danger: #a4262c;
+    --danger-soft: #fbe6e6;
+    --warn: #7a5200;
+    --warn-soft: #fbf0d4;
+    --font-display: "Space Grotesk", system-ui, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #11171d;
+      --surface: #19212a;
+      --surface-2: #222c37;
+      --ink: #e4e9ee;
+      --muted: #97a4b1;
+      --line: #2e3a47;
+      --accent: #56c2cf;
+      --accent-ink: #08242a;
+      --accent-soft: #1b3a42;
+      --danger: #ff9a9f;
+      --danger-soft: #3b1f22;
+      --warn: #f0c565;
+      --warn-soft: #3a2f14;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #11171d;
+    --surface: #19212a;
+    --surface-2: #222c37;
+    --ink: #e4e9ee;
+    --muted: #97a4b1;
+    --line: #2e3a47;
+    --accent: #56c2cf;
+    --accent-ink: #08242a;
+    --accent-soft: #1b3a42;
+    --danger: #ff9a9f;
+    --danger-soft: #3b1f22;
+    --warn: #f0c565;
+    --warn-soft: #3a2f14;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.5;
+    padding-block: 1.25rem 2rem;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .app { max-width: 92rem; margin-inline: auto; display: grid; gap: 1.25rem; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  header h1 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.6rem;
+    letter-spacing: -0.01em;
+    margin: 0;
+    text-wrap: balance;
+  }
+  header p { margin: 0.25rem 0 0; color: var(--muted); max-width: 60ch; }
+
+  .layout { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .picker-select { display: block; }
+  .picker-list { display: none; }
+  select, input[type="number"] {
+    font: inherit;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.45rem 0.6rem;
+    min-width: 0;
+    width: 100%;
+  }
+  input[type="number"] { font-family: var(--font-mono); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  input[aria-invalid="true"] { border-color: var(--danger); }
+
+  .picker-list h2 {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    font-weight: 600;
+    margin: 1rem 0 0.35rem;
+    padding-inline: 0.6rem;
+  }
+  .picker-list h2:first-child { margin-top: 0; }
+  .picker-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+  .picker-list button {
+    all: unset;
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    cursor: pointer;
+    color: var(--ink);
+  }
+  .picker-list button:hover { background: var(--surface-2); }
+  .picker-list button[aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .picker-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  .work { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem; min-width: 0; }
+  .panel h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.15rem; margin: 0; }
+  .panel .sub { margin: 0.2rem 0 1rem; color: var(--muted); }
+  .panel-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 1rem; }
+
+  .fields { display: grid; gap: 0.85rem 1rem; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); }
+  .field { display: grid; gap: 0.25rem; min-width: 0; align-content: start; }
+  .field label { font-size: 0.85rem; color: var(--muted); }
+  .field .err { font-size: 0.8rem; color: var(--danger); }
+  .checks { display: grid; gap: 0.5rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  .check { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; }
+  .check input { margin-top: 0.25rem; accent-color: var(--accent); width: 1rem; height: 1rem; flex: none; }
+  .check span { min-width: 0; }
+  .actions-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+
+  .btn {
+    font: inherit;
+    font-weight: 500;
+    border-radius: 6px;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.primary:hover { filter: brightness(1.08); background: var(--accent); }
+  .btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+  .stats { color: var(--muted); font-variant-numeric: tabular-nums; margin: 0; }
+  textarea.out {
+    display: block;
+    width: 100%;
+    height: 22rem;
+    resize: vertical;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.7rem 0.8rem;
+    white-space: pre;
+    overflow: auto;
+    margin-top: 0.8rem;
+  }
+  textarea.out[data-state="error"] { opacity: 0.45; }
+  .notes { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
+  .notes:empty { display: none; }
+  .note { border-radius: 6px; padding: 0.55rem 0.75rem; font-size: 0.88rem; white-space: pre-line; }
+  .note.warn { background: var(--warn-soft); color: var(--warn); }
+  .note.error { background: var(--danger-soft); color: var(--danger); }
+  .status { min-height: 1.4em; color: var(--accent); font-size: 0.88rem; margin: 0.25rem 0 0; }
+
+  footer { color: var(--muted); font-size: 0.82rem; max-width: 80ch; }
+  footer p { margin: 0 0 0.4rem; }
+
+  @media (min-width: 56rem) {
+    .layout { grid-template-columns: 14.5rem minmax(0, 1fr); }
+    .picker-select { display: none; }
+    .picker-list { display: block; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+  }
+  @media (min-width: 84rem) {
+    .work { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); align-items: start; }
+    .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    textarea.out { height: 32rem; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .btn, .picker-list button { transition: background-color 0.12s, filter 0.12s; }
+  }
+</style>
+
+<div class="app">
+  <header>
+    <h1>Brush generators</h1>
+    <p>Quake 3 <code>.map</code> brushes for Urban Terror and other id Tech 3 maps. Pick a shape, set its size, and paste the result into Radiant.</p>
+  </header>
+
+  <div class="layout">
+    <nav aria-label="Shapes">
+      <div class="picker-select">
+        <label for="shape-select" class="sr" style="position:absolute;left:-9999px">Shape</label>
+        <select id="shape-select"></select>
+      </div>
+      <div class="picker-list" id="shape-list"></div>
+    </nav>
+
+    <main class="work">
+      <section class="panel" aria-labelledby="gen-title">
+        <h2 id="gen-title"></h2>
+        <p class="sub" id="gen-desc"></p>
+        <form id="params" autocomplete="off" novalidate></form>
+        <div class="actions-row">
+          <button type="button" class="btn" id="reset">Reset to defaults</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="out-title">
+        <div class="panel-head">
+          <h2 id="out-title">Output</h2>
+          <p class="stats" id="stats"></p>
+        </div>
+        <div class="actions-row" style="margin-top:0.75rem">
+          <button type="button" class="btn primary" id="copy-map">Copy map text</button>
+          <button type="button" class="btn" id="download" hidden>Download .map</button>
+          <button type="button" class="btn" id="copy-cmd">Copy CLI command</button>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+        <div class="notes" id="notes"></div>
+        <label for="out" class="sr" style="position:absolute;left:-9999px">Generated map text</label>
+        <textarea class="out" id="out" readonly spellcheck="false" wrap="off"></textarea>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <p>Values are in game units. Every coordinate is rounded to a whole number, which is what Radiant's grid expects. Brushes are written with the <code>radiant/notex</code> texture.</p>
+    <p>A JavaScript port of the Java generators by Nerius Landys (2009, BSD-style licence). Output matches the originals exactly.</p>
+  </footer>
+</div>
+
+<script>(()=>{var d=class{constructor(n,s,l){this.x=n,this.y=s,this.z=l}},M=1,b=2,R=4,Ee=(e,n)=>{let s=[];for(let l=0;l<4;l++){s[l]=[];for(let r=0;r<4;r++)s[l][r]=e[l][0]*n[0][r]+e[l][1]*n[1][r]+e[l][2]*n[2][r]+e[l][3]*n[3][r]}return s},U=class e{constructor(n){this.m=n}transform(n){let s=this.m;return new d(n.x*s[0][0]+n.y*s[0][1]+n.z*s[0][2]+1*s[0][3],n.x*s[1][0]+n.y*s[1][1]+n.z*s[1][2]+1*s[1][3],n.x*s[2][0]+n.y*s[2][1]+n.z*s[2][2]+1*s[2][3])}concatenatePre(n){return new e(Ee(this.m,n.m))}concatenatePost(n){return n.concatenatePre(this)}};function $(e,n,s){return new U([[1,0,0,e],[0,1,0,n],[0,0,1,s],[0,0,0,1]])}function x(e,n){let s=Math.cos(n),l=Math.sin(n);switch(e){case M:return new U([[1,0,0,0],[0,s,-l,0],[0,l,s,0],[0,0,0,1]]);case b:return new U([[s,0,l,0],[0,1,0,0],[-l,0,s,0],[0,0,0,1]]);case R:return new U([[s,-l,0,0],[l,s,0,0],[0,0,1,0],[0,0,0,1]]);default:throw new Error("invalid axis")}}var G=1,q=2,_=0,A=1,j=2,W=1e6,N=Math.PI/2/W,Be=2*W,k=Math.round,C=class{constructor(){this.lines=[],this.warnings=[],this.brushCount=0}startMap(){this.lines.push("{",'"classname" "worldspawn"')}endMap(){this.lines.push("}"),this.warnings.push(`Wrote ${this.brushCount} brushes.`)}startBrush(){this.brushCount++,this.lines.push("{")}endBrush(){this.lines.push("}")}toString(){return this.lines.join(`
+`)+`
+`}writeFace(n,s,l){let r=i=>`( ${k(i.x)} ${k(i.y)} ${k(i.z)} )`;this.lines.push(`${r(n)} ${r(s)} ${r(l)} radiant/notex 0 0 0 0.500000 0.500000 0 0 0`)}triPrism(n,s,l,r,i,o){if(o){let t=c=>new d(k(c.x),k(c.y),k(c.z));l=t(l),r=t(r),i=t(i);let m=(c,f,a)=>new d(c.x+(c.x-f.x)+(c.x-a.x),c.y+(c.y-f.y)+(c.y-a.y),c.z+(c.z-f.z)+(c.z-a.z));[l,r,i]=[m(l,r,i),m(r,l,i),m(i,l,r)]}let u=t=>n==="x"?new d(s,t.y,t.z):n==="y"?new d(t.x,s,t.z):new d(t.x,t.y,s);this.startBrush(),this.writeFace(l,r,i),this.writeFace(l,u(l),r),this.writeFace(r,u(r),i),this.writeFace(i,u(i),l),this.writeFace(u(i),u(r),u(l)),this.endBrush()}quadPrism(n,s,l,r,i,o){let u=t=>n==="x"?new d(s,t.y,t.z):n==="y"?new d(t.x,s,t.z):new d(t.x,t.y,s);this.startBrush(),this.writeFace(l,r,i),this.writeFace(l,u(l),r),this.writeFace(r,u(r),i),this.writeFace(i,u(i),o),this.writeFace(o,u(o),l),this.writeFace(u(i),u(r),u(l)),this.endBrush()}writeWedge(n,s,l,r,i,o){this.startBrush(),this.writeFace(n,s,l),this.writeFace(o,i,r),this.writeFace(s,n,r),this.writeFace(l,s,i),this.writeFace(n,l,o),this.endBrush()}generatePipeCurve(n,s,l,r,i){let o=w=>this.warnings.push(w),u=new d(n,0,0),t=[];for(let w=0;w<=s;w++)t[w]=x(b,Math.PI*w/(2*s)).transform(u);let m=null,c=null,f=0;if(l>0){m=t[l],c=new d(m.x-r*m.x,m.y,m.z-r*m.z);let w=Math.PI*l/(2*s),h=n*r,g=m.z-r*m.z,P=Math.asin(g/h);f=(w-P)/l;for(let z=l-1;z>=0;z--){let v=f*(l-z),S=$(-c.x,0,-c.z);S=S.concatenatePost(x(b,-v)),S=S.concatenatePost($(c.x,0,c.z)),t[z]=S.transform(m)}}let a=(w,h,g,P,z,v,S)=>{let O=0;for(;h();){if(O++,O>Be)throw new Error(`Vertex adjustment for ${S} did not converge; parameters are probably unsuitable.`);let I,B;P?(I=$(-c.x,0,-c.z),I=I.concatenatePost(x(b,z(O))),I=I.concatenatePost($(c.x,0,c.z)),B=m):(I=x(b,g(O)),B=u),t[w]=I.transform(v?u:B)}return O},p=w=>k(t[w].z),y=w=>k(t[w].x);if(i&1||i&2){let w=a(1,()=>0-p(1)<p(1)-p(2),h=>Math.PI*1/(2*s)+N*h,1<l,h=>h*N-f*(l-1),!1,"second vertex from top");w>0&&o(`WARNING: Adjusted vertex second from top by moving it down
+  ${w}/${W} of a quarter circle.`)}if(i&2){let w=a(2,()=>0-p(1)!==p(1)-p(2),h=>Math.PI*2/(2*s)+N*h,2<l,h=>h*N-f*(l-2),!1,"third vertex from top");w>0&&o(`WARNING: Adjusted vertex third from top by moving it down
+  ${w}/${W} of a quarter circle.`),w=a(3,()=>(p(2)-p(3))*2>0-p(2),h=>Math.PI*3/(2*s)+N*h,3<l,h=>h*N-f*(l-3),!0,"fourth vertex from top"),w>0&&o(`WARNING: Adjusted vertex fourth from top by moving it down
+  ${w}/${W} of a quarter circle.`)}if(i&1){let w=s-1,h=a(w,()=>y(w)-0<y(w-1)-y(w),g=>Math.PI*w/(2*s)-N*g,w<=l,g=>-(g*N)-f*(l-w),!1,"second vertex from bottom");h>0&&o(`WARNING: Adjusted vertex second from bottom by moving it up
+  ${h}/${W} of a quarter circle.`)}return t}};var ne={id:"cylinder",javaClass:"CylinderGenerator",title:"Cylinder",description:"A quarter of an upright cylinder (hollow or solid).",params:[{name:"outerRadius",type:"int",default:128},{name:"innerRadius",type:"int",default:64},{name:"slices",type:"int",default:8},{name:"height",type:"int",default:64},{name:"overlappingBrushes",type:"bool",default:!1},{name:"adjustForOverlappingCylinderCuts",type:"bool",default:!0},{name:"offsetAngle",type:"float",default:0}],run(e){let n=new C,s=e.adjustForOverlappingCylinderCuts?A:_,l=n.generatePipeCurve(e.outerRadius,e.slices,0,0,s),r=n.generatePipeCurve(e.innerRadius,e.slices,0,0,s),i=x(M,Math.PI/2);for(let o=0;o<=e.slices;o++)l[o]=i.transform(l[o]),r[o]=i.transform(r[o]);if(e.offsetAngle!==0){i=x(R,Math.PI*e.offsetAngle/180);for(let o=0;o<=e.slices;o++)l[o]=i.transform(l[o]),r[o]=i.transform(r[o])}n.startMap();for(let o=0;o<e.slices;o++)if(e.innerRadius===0)n.triPrism("z",-e.height,l[o],r[o],l[o+1],!1);else{let u=l[o],t=l[o+1],m,c;if(!e.overlappingBrushes)m=r[o],c=r[o+1];else{let f=Math.round,a=f(r[o].x),p=f(r[o].y),y=f(r[o+1].x),w=f(r[o+1].y),h=r[o].z;m=new d(a+(a-y),p+(p-w),h),c=new d(y+(y-a),w+(w-p),h)}n.quadPrism("z",-e.height,u,m,c,t)}return n.endMap(),n}};var Ne=.95,ke=.1,Le=5e6,re=(e,n)=>new d(e.x-n.x,e.y-n.y,e.z-n.z),Ge=(e,n)=>new d(e.y*n.z-e.z*n.y,e.z*n.x-e.x*n.z,e.x*n.y-e.y*n.x),ae=e=>Math.sqrt(e.x*e.x+e.y*e.y+e.z*e.z);function De(e,n,s){e=new d(Math.round(e.x),Math.round(e.y),0),n=new d(Math.round(n.x),Math.round(n.y),0),s=new d(Math.round(s.x),Math.round(s.y),0);let l=re(n,e),r=re(s,e),i=Ge(l,r),o=ae(i),u=ae(l);return o/u>=Ne}var Y={id:"corkscrew-cap",javaClass:"CorkscrewCapGenerator",title:"Corkscrew cap",description:"Solid cap that fills the outer wall of a corkscrew ramp.",params:[{name:"outerRadius",type:"int",default:256},{name:"altitude",type:"int",default:128},{name:"slices",type:"int",default:8},{name:"outerThickness",type:"int",default:16},{name:"adjustForOverlappingCylinderCuts",type:"bool",default:!0}],run(e){let n=new C,s=e.slices,l=e.adjustForOverlappingCylinderCuts?A:_,r=Array.from({length:s+1},()=>[null,null]);{let t=n.generatePipeCurve(e.outerRadius,s,0,0,l),m=x(M,Math.PI/2);for(let f=0;f<=s;f++)t[f]=m.transform(t[f]);let c=e.altitude/s;for(let f=0;f<=s;f++)r[f][0]=new d(t[f].x,t[f].y,t[f].z+f*c),r[f][1]=new d(t[f].x,t[f].y,t[f].z+f*c-e.outerThickness)}let i=Array.from({length:s},()=>[null,null]);for(let t=0;t<s;t++){let m=0,c=0;for(;;){let f=new d(r[t][0].x,r[t][0].y+m,r[t][0].z);if(De(r[t][0],r[t+1][0],f)){i[t][0]=f,i[t][1]=new d(r[t][1].x,r[t][1].y+m,r[t][1].z);break}if(++c>Le)throw new Error("Could not find a sufficient offset for slice "+t+"; parameters are probably unsuitable.");m+=ke}}let o=(t,m,c)=>n.writeFace(t,m,c),u=t=>new d(t.x+1,t.y,t.z);n.startMap(),n.startBrush(),o(r[0][1],r[0][0],u(r[0][0])),o(u(r[0][1]),u(r[0][0]),new d(r[0][0].x+1,r[0][0].y+1,r[0][0].z)),o(new d(r[0][0].x+1,r[0][0].y+1,r[0][0].z),i[0][0],i[0][1]),o(r[0][0],r[0][1],i[0][1]),o(u(r[0][0]),r[0][0],i[0][0]),o(i[0][1],r[0][1],u(r[0][1])),n.endBrush();for(let t=0;t<s-1;t++)n.startBrush(),o(r[t][1],r[t][0],i[t][0]),o(i[t][1],i[t][0],i[t+1][0]),o(i[t+1][0],r[t+1][0],r[t+1][1]),o(r[t+1][0],r[t][0],r[t][1]),o(r[t][0],r[t+1][0],i[t+1][0]),o(i[t+1][1],r[t+1][1],r[t][1]),n.endBrush();return n.startBrush(),o(r[s-1][1],r[s-1][0],i[s-1][0]),o(r[s][0],r[s-1][0],r[s-1][1]),o(i[s-1][0],r[s][0],r[s][1]),o(i[s-1][0],r[s-1][0],r[s][0]),o(i[s-1][1],r[s][1],r[s-1][1]),n.endBrush(),n.endMap(),n}};var oe={id:"cylinder-cap",javaClass:"CylinderCapGenerator",title:"Cylinder cap",description:"Solid cap for the outer wall of an upright cylinder (a corkscrew cap with zero altitude).",params:[{name:"outerRadius",type:"int",default:256},{name:"slices",type:"int",default:8},{name:"height",type:"int",default:64},{name:"adjustForOverlappingCylinderCuts",type:"bool",default:!0}],run(e){return Y.run({outerRadius:e.outerRadius,altitude:0,slices:e.slices,outerThickness:e.height,adjustForOverlappingCylinderCuts:e.adjustForOverlappingCylinderCuts})}};function se(e,n){let s=new d(e,0,0),l=new Array(n+1);for(let r=0;r<=n;r++)l[r]=x(R,Math.PI*r/n).transform(s);return l}var ie={id:"disc",javaClass:"DiscGenerator",title:"Disc",description:"Half of a flat disc.",params:[{name:"radius",type:"int",default:256},{name:"faces",type:"int",default:16},{name:"height",type:"int",default:64},{name:"adjustForOverlappingCylinderCuts",type:"bool",default:!0},{name:"offsetAngle",type:"float",default:0}],run(e){let n=new C,s=e.faces,l;if(e.adjustForOverlappingCylinderCuts)if(s%2!==0)n.warnings.push(`WARNING: Cannot adjust for overlapping cylinder cuts when number of faces
+in half-disc is odd.`),l=se(e.radius,s);else{let i=n.generatePipeCurve(e.radius,Math.trunc(s/2),0,0,A);l=new Array(s+1);let o=x(M,Math.PI/2);for(let u=0;u<i.length;u++)l[u]=o.transform(i[u]);o=x(R,Math.PI/2);for(let u=i.length;u<=s;u++)l[u]=o.transform(l[u-i.length+1])}else l=se(e.radius,s);if(e.offsetAngle!==0){let i=x(R,Math.PI*e.offsetAngle/180);for(let o=0;o<=s;o++)l[o]=i.transform(l[o])}let r=Math.trunc(s/2);n.startMap();for(let i=0;i<r;i++)if(i+1===r)s%2===1?n.quadPrism("z",-e.height,l[i],l[i+3],l[i+2],l[i+1]):n.triPrism("z",-e.height,l[i],l[i+2],l[i+1],!1);else{let o=s-i;n.quadPrism("z",-e.height,l[i],l[o],l[o-1],l[i+1])}return n.endMap(),n}};var le={id:"gear",javaClass:"GearGenerator",title:"Gear",description:"A flat gear with outer, inner and centre rings, each with its own thickness.",params:[{name:"outerRadius",type:"int",default:256},{name:"innerRadius",type:"int",default:192},{name:"centerRadius",type:"int",default:64},{name:"outerThickness",type:"int",default:16},{name:"innerThickness",type:"int",default:32},{name:"centerThickness",type:"int",default:64},{name:"teeth",type:"int",default:12},{name:"outerToothLengthRatio",type:"float",default:1},{name:"innerToothLengthRatio",type:"float",default:1},{name:"offsetAngle",type:"float",default:0}],run(e){let n=new C,s=e.teeth,l=()=>Array.from({length:s*2},()=>[null,null]),r=l(),i=l(),o=l(),u=a=>x(R,a);i[0][0]=new d(e.innerRadius,0,e.innerThickness/2),i[0][1]=new d(e.innerRadius,0,-e.innerThickness/2);let t=Math.PI*2/s,m=e.innerToothLengthRatio<0?t:e.innerToothLengthRatio*t/(e.innerToothLengthRatio+1),c=u(m);i[1][0]=c.transform(i[0][0]),i[1][1]=c.transform(i[0][1]),r[0][0]=new d(e.outerRadius,0,e.outerThickness/2),r[0][1]=new d(e.outerRadius,0,-e.outerThickness/2);let f=e.outerToothLengthRatio<0?t:e.outerToothLengthRatio*t/(e.outerToothLengthRatio+1);c=u((m-f)/2),r[0][0]=c.transform(r[0][0]),r[0][1]=c.transform(r[0][1]),c=u(f),r[1][0]=c.transform(r[0][0]),r[1][1]=c.transform(r[0][1]),o[0][0]=new d(e.centerRadius,0,e.centerThickness/2),o[0][1]=new d(e.centerRadius,0,-e.centerThickness/2),c=u(t/2),o[1][0]=c.transform(o[0][0]),o[1][1]=c.transform(o[0][1]);for(let a=1;a<s;a++){c=u(t*a);for(let p of[r,i,o])for(let y=0;y<2;y++)p[a*2][y]=c.transform(p[0][y]),p[a*2+1][y]=c.transform(p[1][y])}if(e.offsetAngle!==0){c=u(Math.PI*e.offsetAngle/180);for(let a=0;a<s*2;a++)for(let p=0;p<2;p++)r[a][p]=c.transform(r[a][p]),i[a][p]=c.transform(i[a][p]),o[a][p]=c.transform(o[a][p])}n.startMap();for(let a=0;a<s;a++){let p=a===s-1?0:a*2+2,y=(w,h,g)=>n.writeWedge(w[0],h[0],g[0],w[1],h[1],g[1]);e.outerToothLengthRatio!==0&&y(r[a*2+1],r[a*2],i[a*2]),e.innerToothLengthRatio!==0&&(y(r[a*2+1],i[a*2],i[a*2+1]),y(i[a*2+1],i[a*2],o[a*2])),e.centerRadius!==0&&y(i[a*2+1],o[a*2],o[a*2+1]),e.innerToothLengthRatio<0||y(i[p],i[a*2+1],o[a*2+1]),e.centerRadius!==0&&y(o[a*2+1],o[p],i[p])}return n.endMap(),n}};var ue={id:"pipe",javaClass:"PipeGenerator",title:"Pipe",description:"A quarter pipe ramp (curved profile extruded along its length).",params:[{name:"radius",type:"int",default:256},{name:"slices",type:"int",default:8},{name:"crossSection",type:"int",default:64},{name:"length",type:"int",default:128},{name:"overlappingBrushes",type:"bool",default:!1},{name:"extrudeTopNSlices",type:"int",default:0},{name:"extrudeRadiusFactor",type:"float",default:1},{name:"adjustForOverlappingPipeCuts",type:"bool",default:!1},{name:"adjustForOverlappingBowlCuts",type:"bool",default:!1}],run(e){let n=new C,{slices:s,length:l,crossSection:r}=e,i=0;e.adjustForOverlappingBowlCuts&&(i|=j),e.adjustForOverlappingPipeCuts&&(i|=A);let o=n.generatePipeCurve(e.radius,s,e.extrudeTopNSlices,e.extrudeRadiusFactor,i),u=Math.trunc((s+1)/2);n.startMap();for(let t=0;t<s;t++){let m,c,f,a;if(!e.overlappingBrushes)m=o[t],c=o[t+1],f=new d(c.x,c.y+l,c.z),a=new d(m.x,c.y+l,m.z);else{let p=Math.round,y=p(o[t].x),w=p(o[t].z),h=p(o[t+1].x),g=p(o[t+1].z),P=o[t].y;m=new d(y+(y-h),P,w+(w-g)),c=new d(h+(h-y),P,g+(g-w)),f=new d(c.x,P+l,c.z),a=new d(m.x,P+l,m.z)}t<u?n.quadPrism("x",r,m,c,f,a):(n.quadPrism("z",-r,m,c,f,a),t===u&&!e.overlappingBrushes&&n.quadPrism("z",-r,o[t],new d(o[t].x,o[t].y+l,o[t].z),new d(r,o[t].y+l,o[t].z),new d(r,o[t].y,o[t].z)))}return n.endMap(),n}};var fe={id:"offset-pipe",javaClass:"OffsetPipeGenerator",title:"Offset pipe",description:"A quarter pipe ramp with every vertex rotated half a slice down (for joining with bowls/volcanoes).",params:[{name:"radius",type:"int",default:256},{name:"slices",type:"int",default:8},{name:"crossSection",type:"int",default:64},{name:"length",type:"int",default:128},{name:"overlappingBrushes",type:"bool",default:!1},{name:"generateOnlySeam",type:"bool",default:!1},{name:"adjustSeamForJoining",type:"bool",default:!1}],run(e){let n=new C,{slices:s,length:l,crossSection:r,radius:i}=e,o=new Array(s+1),u=new d(i,0,0),t=x(b,Math.PI/(4*s));o[0]=t.transform(u);for(let c=1;c<=s;c++)t=x(b,Math.PI*c/(2*s)),o[c]=t.transform(o[0]);e.adjustSeamForJoining&&(o[s]=new d(0,0,-i));let m=Math.trunc(s/2);n.startMap();for(let c=0;c<s;c++){if(e.generateOnlySeam&&c!==s-1)continue;let f,a,p,y;if(!e.overlappingBrushes)f=o[c],a=o[c+1],p=new d(a.x,a.y+l,a.z),y=new d(f.x,a.y+l,f.z);else{let w=Math.round,h=w(o[c].x),g=w(o[c].z),P=w(o[c+1].x),z=w(o[c+1].z),v=o[c].y;f=new d(h+(h-P),v,g+(g-z)),a=new d(P+(P-h),v,z+(z-g)),p=new d(a.x,v+l,a.z),y=new d(f.x,v+l,f.z)}c<m?n.quadPrism("x",r,f,a,p,y):(n.quadPrism("z",-r,f,a,p,y),c===m&&!e.overlappingBrushes&&n.quadPrism("z",-r,o[c],new d(o[c].x,o[c].y+l,o[c].z),new d(r,o[c].y+l,o[c].z),new d(r,o[c].y,o[c].z)))}return n.endMap(),n}};var ce={id:"pipe-shingles",javaClass:"PipeShinglesGenerator",title:"Pipe shingles",description:"Shingle brushes that smooth the stepped surface of a quarter pipe ramp (type 0 = cylinder, 1 = ramp with square top, 2 = ramp with triangular top).",params:[{name:"radius",type:"int",default:256},{name:"slices",type:"int",default:8},{name:"length",type:"int",default:128},{name:"extrudeTopNSlices",type:"int",default:0},{name:"extrudeRadiusFactor",type:"float",default:1},{name:"adjustForOverlappingPipeCuts",type:"bool",default:!1},{name:"adjustForOverlappingBowlCuts",type:"bool",default:!1},{name:"shinglesType",type:"int",default:0}],run(e){let n=new C,{slices:s,length:l}=e,r=0;e.adjustForOverlappingBowlCuts&&(r|=j),e.adjustForOverlappingPipeCuts&&(r|=A);let i=n.generatePipeCurve(e.radius,s,e.extrudeTopNSlices,e.extrudeRadiusFactor,r),o=Math.trunc(s/2),u=t=>new d(t.x-1,t.y,t.z);if(n.startMap(),e.shinglesType===G){n.quadPrism("y",l,i[0],i[1],u(i[1]),u(i[0]));for(let t=1;t<s;t++)i[t].z>i[t+1].z&&n.triPrism("y",l,i[t],i[t+1],u(i[t+1]),!1)}else if(e.shinglesType===q)for(let t=0;t<s;t++)i[t].z>i[t+1].z&&n.triPrism("y",l,i[t],i[t+1],u(i[t+1]),!1);else{for(let t=0;t<o;t++)n.triPrism("y",l,i[t],i[t+1],u(i[t+1]),!1);for(let t=o;t<s;t++)n.triPrism("y",l,i[t],i[t+1],new d(i[t+1].x,i[t+1].y,i[t+1].z+1),!1)}return n.endMap(),n}};var de={id:"cylinder-shingles",javaClass:"CylinderShinglesGenerator",title:"Cylinder shingles",description:"Shingle brushes that smooth the stepped surface of a cylinder (type 0 = cylinder, 1 = ramp with square top, 2 = ramp with triangular top).",params:[{name:"radius",type:"int",default:128},{name:"slices",type:"int",default:8},{name:"height",type:"int",default:64},{name:"adjustForOverlappingCylinderCuts",type:"bool",default:!0},{name:"shinglesType",type:"int",default:0}],run(e){let n=new C,{slices:s,height:l}=e,r=n.generatePipeCurve(e.radius,s,0,0,e.adjustForOverlappingCylinderCuts?A:_),i=x(M,Math.PI/2);for(let t=0;t<=s;t++)r[t]=i.transform(r[t]);let o=Math.trunc(s/2),u=t=>new d(t.x-1,t.y,t.z);if(n.startMap(),e.shinglesType===G){n.quadPrism("z",-l,r[0],u(r[0]),u(r[1]),r[1]);for(let t=1;t<s;t++)r[t].y>=r[t+1].y||n.triPrism("z",-l,r[t],u(r[t+1]),r[t+1],!1)}else if(e.shinglesType===q)for(let t=0;t<s;t++)r[t].y>=r[t+1].y||n.triPrism("z",-l,r[t],u(r[t+1]),r[t+1],!1);else{for(let t=0;t<o;t++)n.triPrism("z",-l,r[t],u(r[t+1]),r[t+1],!1);for(let t=o;t<s;t++)n.triPrism("z",-l,r[t],new d(r[t+1].x,r[t+1].y-1,r[t+1].z),r[t+1],!1)}return n.endMap(),n}};var me={id:"bowl",javaClass:"BowlGenerator",title:"Bowl",description:"A quarter-pipe swept around a circle: a bowl / half-dome made of triangular brushes.",params:[{name:"circumferenceRadius",type:"int",default:256},{name:"slopeRadius",type:"int",default:128},{name:"slicesCircumference",type:"int",default:8},{name:"slicesSlope",type:"int",default:8},{name:"crossSection",type:"int",default:64},{name:"offsetTopInsteadOfBottom",type:"bool",default:!1},{name:"overlappingBrushes",type:"bool",default:!1},{name:"extrudeTopNSlices",type:"int",default:0},{name:"extrudeRadiusFactor",type:"float",default:0},{name:"adjustForOverlappingPipeCuts",type:"bool",default:!1},{name:"adjustForOverlappingBowlCuts",type:"bool",default:!1},{name:"invertSlopeVertices",type:"bool",default:!1},{name:"generateOnlySeam",type:"bool",default:!1},{name:"adjustSeamForJoining",type:"bool",default:!1}],run(e){let n=new C,s=e.slicesCircumference,l=e.slicesSlope,r=0;e.adjustForOverlappingBowlCuts&&(r|=j),e.adjustForOverlappingPipeCuts&&(r|=A);let i=n.generatePipeCurve(e.slopeRadius,l,e.extrudeTopNSlices,e.extrudeRadiusFactor,r);if(e.invertSlopeVertices){let f=[];for(let a=0;a<i.length;a++)f[i.length-a-1]=new d(-i[a].z,i[a].y,-i[a].x);i=f}for(let f=0;f<i.length;f++)i[f]=new d(i[f].x+(e.circumferenceRadius-e.slopeRadius),i[f].y,i[f].z);let o=f=>e.offsetTopInsteadOfBottom?f%2===0:f%2===1,u=Array.from({length:s+1},()=>new Array(l+1));for(let f=0;f<=l;f++)u[0][f]=i[f];let t=x(R,Math.PI/(4*s));for(let f=0;f<=l;f++)o(f)&&(u[0][f]=t.transform(u[0][f]));for(let f=1;f<=s;f++){t=x(R,Math.PI*f/(2*s));for(let a=0;a<=l;a++)u[f][a]=t.transform(u[0][a])}if(e.adjustSeamForJoining)for(let f=0;f<i.length;f++)o(f)&&(u[s][f]=new d(0,i[f].x,i[f].z));let m=e.circumferenceRadius-e.slopeRadius+e.crossSection,c=Math.floor((l+1)/2);n.startMap();for(let f=0;f<s*2;f++)if(!(e.generateOnlySeam&&f!==s*2-1))for(let a=0;a<l;a++){if(a===l-1&&e.circumferenceRadius===e.slopeRadius&&(!e.offsetTopInsteadOfBottom&&l%2===f%2||e.offsetTopInsteadOfBottom&&l%2!==f%2))continue;let p=e.offsetTopInsteadOfBottom?a%2===1:a%2===0,y=Math.floor(f/2),w,h,g;f%2===0?p?(w=u[y][a],h=u[y][a+1],g=u[y+1][a]):(w=u[y][a],h=u[y][a+1],g=u[y+1][a+1]):p?(w=u[y+1][a],h=u[y][a+1],g=u[y+1][a+1]):(w=u[y][a],h=u[y+1][a+1],g=u[y+1][a]);let P=f>=s;a>=c?n.triPrism("z",-e.crossSection,w,h,g,e.overlappingBrushes):n.triPrism(P?"y":"x",m,w,h,g,e.overlappingBrushes),e.overlappingBrushes||(f===s&&a<c&&(n.quadPrism("y",m,w,new d(m,w.y,w.z),new d(m,h.y,h.z),h),a===c-1&&n.quadPrism("z",-e.crossSection,h,new d(h.x,m,h.z),new d(m,m,h.z),new d(m,h.y,h.z))),a===c-1&&(e.offsetTopInsteadOfBottom?f%2===a%2:f%2!==a%2)&&n.quadPrism(f<s?"x":"y",m,h,new d(h.x,h.y,-e.crossSection),new d(g.x,g.y,-e.crossSection),g))}return n.endMap(),n}};var Z=(e,n)=>Math.round(e.x)===Math.round(n.x)&&Math.round(e.y)===Math.round(n.y)&&Math.round(e.z)===Math.round(n.z),pe={id:"volcano",javaClass:"VolcanoGenerator",title:"Volcano",description:"A quarter-pipe profile swept around a circle, sloping inwards: a volcano / crater made of triangular brushes.",params:[{name:"topCircumferenceRadius",type:"int",default:256},{name:"slopeRadius",type:"int",default:128},{name:"slicesCircumference",type:"int",default:8},{name:"slicesSlope",type:"int",default:8},{name:"crossSection",type:"int",default:64},{name:"offsetTopInsteadOfBottom",type:"bool",default:!1},{name:"extrudeTopNSlices",type:"int",default:0},{name:"extrudeRadiusFactor",type:"float",default:0},{name:"adjustForOverlappingPipeCuts",type:"bool",default:!1},{name:"adjustForOverlappingBowlCuts",type:"bool",default:!1},{name:"invertSlopeVertices",type:"bool",default:!1},{name:"generateOnlySeam",type:"bool",default:!1},{name:"adjustSeamForJoining",type:"bool",default:!1}],run(e){let n=new C,s=e.slicesCircumference,l=e.slicesSlope,r=e.offsetTopInsteadOfBottom,i=0;e.adjustForOverlappingBowlCuts&&(i|=j),e.adjustForOverlappingPipeCuts&&(i|=A);let o=n.generatePipeCurve(e.slopeRadius,l,e.extrudeTopNSlices,e.extrudeRadiusFactor,i);if(e.invertSlopeVertices){let a=[];for(let p=0;p<o.length;p++)a[o.length-p-1]=new d(-o[p].z,o[p].y,-o[p].x);o=a}for(let a=0;a<o.length;a++)o[a]=new d(o[a].x-(e.topCircumferenceRadius+e.slopeRadius),o[a].y,o[a].z);let u=a=>r?a%2===0:a%2===1,t=Array.from({length:s+1},()=>new Array(l+1));for(let a=0;a<=l;a++)t[0][a]=o[a];let m=x(R,Math.PI/(4*s));for(let a=0;a<=l;a++)u(a)&&(t[0][a]=m.transform(t[0][a]));for(let a=1;a<=s;a++){m=x(R,Math.PI*a/(2*s));for(let p=0;p<=l;p++)t[a][p]=m.transform(t[0][p])}if(e.adjustSeamForJoining)for(let a=0;a<o.length;a++)u(a)&&(t[s][a]=new d(0,o[a].x,o[a].z));let c=Math.trunc((l+1)/2),f=e.crossSection;n.startMap();for(let a=0;a<s*2;a++){if(e.generateOnlySeam&&a!==s*2-1)continue;let p=Math.trunc(a/2);for(let y=0;y<l;y++){let w=!1,h,g,P,z=r?y%2===1:y%2===0;if(a%2===0?z?(h=t[p][y],g=t[p+1][y],P=t[p][y+1]):(h=t[p+1][y+1],g=t[p][y+1],P=t[p][y],w=!0):z?(h=t[p+1][y+1],g=t[p][y+1],P=t[p+1][y],w=!0):(h=t[p][y],g=t[p+1][y],P=t[p+1][y+1]),y>=c){n.triPrism("z",-f,h,g,P,!1);continue}let v,S,O;if(a<s-1)v=new d(h.y,h.y,h.z),S=new d(g.y,g.y,g.z),O=new d(P.y,P.y,P.z);else if(a>s-1)v=new d(h.x,h.x,h.z),S=new d(g.x,g.x,g.z),O=new d(P.x,P.x,P.z);else{O=null;let I=r?1:0,B=y%2===0?0:1,L=s%2!==0,V=Math.trunc(s/2);I^B?v=L?t[V+1][y+1]:t[V][y]:v=L?t[V+1][y]:t[V][y+1],S=new d(v.x,v.x,v.z),n.startBrush(),n.writeFace(h,g,P),n.writeFace(h,S,g),n.writeFace(g,S,P),n.writeFace(P,S,h),n.endBrush()}O!==null&&(n.startBrush(),n.writeFace(h,g,P),n.writeFace(v,O,S),Z(h,v)?n.writeFace(g,h,S):n.writeFace(g,h,v),Z(g,S)?n.writeFace(P,g,O):n.writeFace(P,g,S),Z(P,O)?n.writeFace(h,P,v):n.writeFace(h,P,O),a===s*2-1&&!e.adjustSeamForJoining&&n.writeFace(new d(128,-128,0),new d(0,0,0),new d(0,0,-128)),n.endBrush()),w&&y===c-1&&(a<s-2||a>s?a===s*2-1&&!e.adjustSeamForJoining?(n.startBrush(),n.writeFace(h,g,S),n.writeFace(h,new d(h.x,h.y,-f),g),n.writeFace(g,new d(g.x,g.y,-f),S),n.writeFace(S,new d(S.x,S.y,-f),v),n.writeFace(v,new d(v.x,v.y,-f),h),n.writeFace(new d(S.x,S.y,-f),new d(g.x,g.y,-f),new d(h.x,h.y,-f)),n.writeFace(new d(128,-128,0),new d(0,0,0),new d(0,0,-128)),n.endBrush()):n.quadPrism("z",-f,h,g,S,v):a===s-1||a===s-2?n.triPrism("z",-f,h,g,S,!1):n.triPrism("z",-f,h,g,v,!1))}}return n.endMap(),n}};var Q=(e,n)=>Math.round(e.x)===Math.round(n.x)&&Math.round(e.y)===Math.round(n.y)&&Math.round(e.z)===Math.round(n.z),he={id:"overlapping-volcano",javaClass:"OverlappingVolcanoGenerator",title:"Overlapping volcano",description:"Volcano variant whose slope brushes are extended so neighbours overlap (optionally cut flush at top/bottom).",params:[{name:"topCircumferenceRadius",type:"int",default:256},{name:"slopeRadius",type:"int",default:128},{name:"slicesCircumference",type:"int",default:8},{name:"slicesSlope",type:"int",default:8},{name:"crossSection",type:"int",default:64},{name:"offsetTopInsteadOfBottom",type:"bool",default:!1},{name:"extrudeTopNSlices",type:"int",default:0},{name:"extrudeRadiusFactor",type:"float",default:0},{name:"adjustForOverlappingPipeCuts",type:"bool",default:!1},{name:"adjustForOverlappingBowlCuts",type:"bool",default:!1},{name:"invertSlopeVertices",type:"bool",default:!1},{name:"generateOnlySeam",type:"bool",default:!1},{name:"adjustSeamForJoining",type:"bool",default:!1},{name:"cutTop",type:"bool",default:!0},{name:"cutBottom",type:"bool",default:!0}],run(e){let n=new C,s=e.slicesCircumference,l=e.slicesSlope,r=e.offsetTopInsteadOfBottom,i=0;e.adjustForOverlappingBowlCuts&&(i|=j),e.adjustForOverlappingPipeCuts&&(i|=A);let o=n.generatePipeCurve(e.slopeRadius,l,e.extrudeTopNSlices,e.extrudeRadiusFactor,i);if(e.invertSlopeVertices){let a=[];for(let p=0;p<o.length;p++)a[o.length-p-1]=new d(-o[p].z,o[p].y,-o[p].x);o=a}for(let a=0;a<o.length;a++)o[a]=new d(o[a].x-(e.topCircumferenceRadius+e.slopeRadius),o[a].y,o[a].z);let u=Array.from({length:l},()=>new Array(2)),t=Array.from({length:s+1},()=>Array.from({length:l},()=>new Array(2)));for(let a=0;a<l;a++)a===0&&e.cutTop?u[a][0]=o[a]:u[a][0]=new d(o[a].x+(o[a].x-o[a+1].x),o[a].y+(o[a].y-o[a+1].y),o[a].z+(o[a].z-o[a+1].z)),t[0][a][0]=u[a][0],a===l-1&&e.cutBottom?u[a][1]=o[a+1]:u[a][1]=new d(o[a+1].x+(o[a+1].x-o[a].x),o[a+1].y+(o[a+1].y-o[a].y),o[a+1].z+(o[a+1].z-o[a].z)),t[0][a][1]=u[a][1];let m=x(R,Math.PI/(4*s));for(let a=0;a<l;a++){let p=r?(a+0)%2:(a+1)%2;t[0][a][p]=m.transform(t[0][a][p])}for(let a=1;a<=s;a++){m=x(R,Math.PI*a/(2*s));for(let p=0;p<l;p++)t[a][p][0]=m.transform(t[0][p][0]),t[a][p][1]=m.transform(t[0][p][1])}if(e.adjustSeamForJoining)for(let a=0;a<l;a++)r?t[s][a][(a+0)%2]=new d(0,u[a][(a+0)%2].x,u[a][(a+1)%2].z):t[s][a][(a+1)%2]=new d(0,u[a][(a+1)%2].x,u[a][(a+1)%2].z);let c=Math.trunc((l+1)/2),f=e.crossSection;n.startMap();for(let a=0;a<s*2;a++){if(e.generateOnlySeam&&a!==s*2-1)continue;let p=Math.trunc(a/2);for(let y=0;y<l;y++){let w,h,g,P=r?y%2===1:y%2===0;if(a%2===0?P?(w=t[p][y][0],h=t[p+1][y][0],g=t[p][y][1]):(w=t[p+1][y][1],h=t[p][y][1],g=t[p][y][0]):P?(w=t[p+1][y][1],h=t[p][y][1],g=t[p+1][y][0]):(w=t[p][y][0],h=t[p+1][y][0],g=t[p+1][y][1]),y>=c){n.triPrism("z",-f,w,h,g,!1);continue}let z,v,S;if(a<s-1)z=new d(w.y,w.y,w.z),v=new d(h.y,h.y,h.z),S=new d(g.y,g.y,g.z);else if(a>s-1)z=new d(w.x,w.x,w.z),v=new d(h.x,h.x,h.z),S=new d(g.x,g.x,g.z);else{S=null;let O=r?1:0,I=y%2===0?0:1,B=s%2!==0,L=Math.trunc(s/2);O^I?z=B?t[L+1][y][1]:t[L][y][0]:z=B?t[L+1][y][0]:t[L][y][1],v=new d(z.x,z.x,z.z),n.startBrush(),n.writeFace(w,h,g),n.writeFace(w,v,h),n.writeFace(h,v,g),n.writeFace(g,v,w),n.endBrush()}S!==null&&(n.startBrush(),n.writeFace(w,h,g),n.writeFace(z,S,v),Q(w,z)?n.writeFace(h,w,v):n.writeFace(h,w,z),Q(h,v)?n.writeFace(g,h,S):n.writeFace(g,h,v),Q(g,S)?n.writeFace(w,g,z):n.writeFace(w,g,S),a===s*2-1&&!e.adjustSeamForJoining&&n.writeFace(new d(128,-128,0),new d(0,0,0),new d(0,0,-128)),n.endBrush())}}return n.endMap(),n}};var ye={id:"funnel",javaClass:"FunnelGenerator",title:"Funnel",description:"A quarter of a funnel / cone frustum between a top and a bottom radius.",params:[{name:"topRadius",type:"int",default:256},{name:"bottomRadius",type:"int",default:128},{name:"height",type:"int",default:128},{name:"slices",type:"int",default:8},{name:"crossSection",type:"int",default:64},{name:"offsetTopInsteadOfBottom",type:"bool",default:!1},{name:"extendDownInsteadOfSquare",type:"bool",default:!1},{name:"overlappingBrushes",type:"bool",default:!1},{name:"generateOnlySeam",type:"bool",default:!1},{name:"adjustSeamForJoining",type:"bool",default:!1},{name:"offsetAngle",type:"float",default:0}],run(e){let n=new C,s=e.slices,l=e.offsetTopInsteadOfBottom,r=e.crossSection,i=new Array(s+1),o=new Array(s+1);{let t=new d(e.topRadius,0,0),m=new d(e.bottomRadius,0,-e.height),c=x(R,Math.PI/(4*s));l?(i[0]=c.transform(t),o[0]=m):(i[0]=t,o[0]=c.transform(m));for(let f=1;f<=s;f++)c=x(R,Math.PI*f/(2*s)),i[f]=c.transform(i[0]),o[f]=c.transform(o[0]);if(e.adjustSeamForJoining&&(l?i[s]=new d(0,e.topRadius,0):o[s]=new d(0,e.bottomRadius,-e.height)),e.offsetAngle!==0&&e.extendDownInsteadOfSquare){c=x(R,Math.PI*e.offsetAngle/180);for(let f=0;f<=s;f++)i[f]=c.transform(i[f]),o[f]=c.transform(o[f])}}let u=(t,m,c,f)=>{e.extendDownInsteadOfSquare?n.triPrism("z",-r,t,m,c,e.overlappingBrushes):n.triPrism(f?"y":"x",r,t,m,c,e.overlappingBrushes)};n.startMap();for(let t=0;t<s*2;t++){if(e.generateOnlySeam&&t!==s*2-1)continue;let m=Math.trunc(t/2);if(t%2===0?l?e.bottomRadius!==0&&u(o[m],o[m+1],i[m],t>=s):e.topRadius!==0&&u(i[m],o[m],i[m+1],t>=s):l?e.topRadius!==0&&u(i[m],o[m+1],i[m+1],t>=s):e.bottomRadius!==0&&u(i[m+1],o[m],o[m+1],t>=s),t===s&&!e.extendDownInsteadOfSquare&&!e.overlappingBrushes){let c,f;t%2===0?(c=i[m],f=o[m]):l?(c=i[m],f=o[m+1]):(c=i[m+1],f=o[m]),n.quadPrism("y",r,c,new d(r,c.y,c.z),new d(r,f.y,f.z),f)}}return n.endMap(),n}};var we={id:"offset-cylinder",javaClass:"OffsetCylinderGenerator",title:"Offset cylinder",description:"A quarter of an upright cylinder with every vertex rotated half a slice counter-clockwise (for seams that mesh with other generators).",params:[{name:"outerRadius",type:"int",default:128},{name:"innerRadius",type:"int",default:64},{name:"slices",type:"int",default:8},{name:"height",type:"int",default:64},{name:"overlappingBrushes",type:"bool",default:!1},{name:"generateOnlySeam",type:"bool",default:!1},{name:"adjustSeamForJoining",type:"bool",default:!1}],run(e){let n=new C,s=e.slices,l=new Array(s+1),r=new Array(s+1),i=new d(e.outerRadius,0,0),o=new d(e.innerRadius,0,0),u=Math.PI/(4*s);for(let t=0;t<=s;t++){let m=x(R,u+Math.PI*t/(2*s));l[t]=m.transform(i),r[t]=m.transform(o)}e.adjustSeamForJoining&&(l[s]=new d(0,e.outerRadius,0),r[s]=new d(0,e.innerRadius,0)),n.startMap();for(let t=0;t<s;t++)if(!(e.generateOnlySeam&&t!==s-1))if(e.innerRadius===0)n.triPrism("z",-e.height,l[t],r[t],l[t+1],!1);else{let m=l[t],c=l[t+1],f,a;if(!e.overlappingBrushes)f=r[t],a=r[t+1];else{let p=Math.round,y=p(r[t].x),w=p(r[t].y),h=p(r[t+1].x),g=p(r[t+1].y),P=r[t].z;f=new d(y+(y-h),w+(w-g),P),a=new d(h+(h-y),g+(g-w),P)}n.quadPrism("z",-e.height,m,f,a,c)}return n.endMap(),n}};var ge={id:"corkscrew",javaClass:"CorkscrewGenerator",title:"Corkscrew",description:"A rising helical ramp (quarter turn): outer/inner radius, altitude gain, lip and thicknesses.",params:[{name:"outerRadius",type:"int",default:256},{name:"innerRadius",type:"int",default:128},{name:"altitude",type:"int",default:128},{name:"lip",type:"int",default:8},{name:"slices",type:"int",default:8},{name:"outerThickness",type:"int",default:16},{name:"innerThickness",type:"int",default:16},{name:"adjustForOverlappingCylinderCuts",type:"bool",default:!0},{name:"offsetAngle",type:"float",default:0}],run(e){let n=new C,s=e.slices,l=e.adjustForOverlappingCylinderCuts?A:_,r=Array.from({length:s+1},()=>[[null,null],[null,null]]);{let o=n.generatePipeCurve(e.outerRadius,s,0,0,l),u=n.generatePipeCurve(e.innerRadius,s,0,0,l),t=x(M,Math.PI/2);for(let c=0;c<=s;c++)o[c]=t.transform(o[c]),u[c]=t.transform(u[c]);if(e.offsetAngle!==0){t=x(R,Math.PI*e.offsetAngle/180);for(let c=0;c<=s;c++)o[c]=t.transform(o[c]),u[c]=t.transform(u[c])}let m=e.altitude/s;for(let c=0;c<=s;c++)r[c][0][0]=new d(o[c].x,o[c].y,o[c].z+c*m),r[c][0][1]=new d(o[c].x,o[c].y,o[c].z+c*m-e.outerThickness),r[c][1][0]=new d(u[c].x,u[c].y,u[c].z+c*m-e.lip),r[c][1][1]=new d(u[c].x,u[c].y,u[c].z+c*m-(e.innerThickness+e.lip))}let i=(o,u,t)=>n.writeFace(o,u,t);n.startMap();for(let o=0;o<s;o++){let u=r[o],t=r[o+1];n.startBrush(),i(u[0][0],u[1][0],t[0][0]),e.outerThickness!==0?i(u[0][0],u[0][1],u[1][1]):i(u[0][0],u[1][1],u[1][0]),e.outerThickness!==0&&i(u[0][0],t[0][0],t[0][1]),e.innerThickness!==0?i(t[0][0],u[1][0],u[1][1]):i(t[0][0],u[1][0],t[0][1]),i(u[0][1],t[0][1],u[1][1]),n.endBrush(),n.startBrush(),i(t[0][0],u[1][0],t[1][0]),e.outerThickness!==0?i(t[0][0],t[0][1],u[1][1]):i(t[0][0],u[1][1],u[1][0]),e.innerThickness!==0?i(t[0][0],t[1][0],t[1][1]):i(t[0][0],t[1][0],t[0][1]),e.innerThickness!==0&&i(u[1][0],u[1][1],t[1][1]),i(t[0][1],t[1][1],u[1][1]),n.endBrush()}return n.endMap(),n}};var xe={id:"corkscrew-tiles",javaClass:"CorkscrewTilesGenerator",title:"Corkscrew tiles",description:'Thin tetrahedral "tiles" that surface a corkscrew ramp.',params:[{name:"outerRadius",type:"int",default:256},{name:"innerRadius",type:"int",default:128},{name:"altitude",type:"int",default:128},{name:"lip",type:"int",default:8},{name:"slices",type:"int",default:8},{name:"adjustForOverlappingCylinderCuts",type:"bool",default:!0},{name:"reverseTileDirection",type:"bool",default:!1},{name:"offsetAngle",type:"float",default:0}],run(e){let n=new C,s=e.slices,l=e.adjustForOverlappingCylinderCuts?A:_,r=Array.from({length:s+1},()=>[null,null]);{let u=n.generatePipeCurve(e.outerRadius,s,0,0,l),t=n.generatePipeCurve(e.innerRadius,s,0,0,l),m=x(M,Math.PI/2);for(let f=0;f<=s;f++)u[f]=m.transform(u[f]),t[f]=m.transform(t[f]);if(e.offsetAngle!==0){m=x(R,Math.PI*e.offsetAngle/180);for(let f=0;f<=s;f++)u[f]=m.transform(u[f]),t[f]=m.transform(t[f])}let c=e.altitude/s;for(let f=0;f<=s;f++)r[f][0]=new d(u[f].x,u[f].y,u[f].z+f*c),r[f][1]=new d(t[f].x,t[f].y,t[f].z+f*c-e.lip)}let i=(u,t,m)=>n.writeFace(u,t,m),o=u=>new d(u.x,u.y,u.z+1);if(n.startMap(),e.reverseTileDirection)for(let u=0;u<s;u++){n.startBrush();let t=o(r[u][0]);i(r[u+1][0],t,r[u][1]),i(r[u][1],r[u][0],r[u+1][0]),i(t,r[u][0],r[u][1]),i(r[u+1][0],r[u][0],t),n.endBrush(),n.startBrush(),t=o(r[u][1]),i(t,r[u+1][1],r[u+1][0]),i(r[u+1][0],r[u+1][1],r[u][1]),i(t,r[u][1],r[u+1][1]),i(r[u+1][0],r[u][1],t),n.endBrush()}else for(let u=0;u<s;u++){n.startBrush();let t=o(r[u+1][0]);i(t,r[u][0],r[u][1]),i(r[u][1],r[u][0],r[u+1][0]),i(r[u][1],r[u+1][0],t),i(t,r[u+1][0],r[u][0]),n.endBrush(),n.startBrush(),t=o(r[u+1][1]),i(r[u][1],t,r[u+1][0]),i(r[u+1][0],r[u+1][1],r[u][1]),i(r[u][1],r[u+1][1],t),i(t,r[u+1][1],r[u+1][0]),n.endBrush()}return n.endMap(),n}};var Pe={id:"corkscrew-shingles",javaClass:"CorkscrewShinglesGenerator",title:"Corkscrew shingles",description:"Shingle brushes that smooth the stepped surface of a corkscrew ramp (type 0 = cylinder, 1 = ramp with square top, 2 = ramp with triangular top).",params:[{name:"innerRadius",type:"int",default:128},{name:"altitude",type:"int",default:256},{name:"lip",type:"int",default:0},{name:"slices",type:"int",default:8},{name:"innerThickness",type:"int",default:16},{name:"adjustForOverlappingCylinderCuts",type:"bool",default:!0},{name:"shinglesType",type:"int",default:0}],run(e){let n=new C,{slices:s,altitude:l,lip:r,innerThickness:i}=e,o=Array.from({length:s+1},()=>[null,null]);{let m=n.generatePipeCurve(e.innerRadius,s,0,0,e.adjustForOverlappingCylinderCuts?A:_),c=x(M,Math.PI/2);for(let a=0;a<=s;a++)m[a]=c.transform(m[a]);let f=l/s;for(let a=0;a<=s;a++)o[a][0]=new d(m[a].x,m[a].y,m[a].z+a*f-r),o[a][1]=new d(m[a].x,m[a].y,m[a].z+a*f-(i+r))}let u=Math.trunc(s/2),t=e.shinglesType===G||e.shinglesType===q;n.startMap();for(let m=0;m<s;m++){let c,f,a=o[m+1][0],p=o[m+1][1];if(t){if(o[m][0].y>=o[m+1][0].y)continue;c=new d(a.x-1,a.y,a.z),f=new d(p.x-1,p.y,p.z)}else m<u?(c=new d(a.x-1,a.y,a.z),f=new d(p.x-1,p.y,p.z)):(c=new d(a.x,a.y-1,a.z),f=new d(p.x,p.y-1,p.z));if(n.startBrush(),n.writeFace(o[m][0],o[m+1][0],o[m+1][1]),m===0&&e.shinglesType===G){let y=new d(o[m][0].x-1,o[m][0].y,o[m][0].z);n.writeFace(y,o[m][0],o[m][1]),n.writeFace(f,c,y)}else n.writeFace(o[m][0],o[m][1],f);n.writeFace(o[m+1][1],o[m+1][0],c),n.writeFace(c,o[m+1][0],o[m][0]),n.writeFace(o[m][1],o[m+1][1],f),n.endBrush()}return n.endMap(),n}};var ve={id:"sine-wave",javaClass:"SineWaveGenerator",title:"Sine wave surface",description:"A rectangular surface whose left and right edges follow independent sine waves.",params:[{name:"surfaceLength",type:"int",default:1024},{name:"surfaceWidth",type:"int",default:512},{name:"slicesLength",type:"int",default:32},{name:"slicesWidth",type:"int",default:8},{name:"leftHeight",type:"int",default:0},{name:"leftAmplitude",type:"int",default:64},{name:"leftWavelength",type:"int",default:512},{name:"leftPhase",type:"float",default:0},{name:"rightHeight",type:"int",default:0},{name:"rightAmplitude",type:"int",default:64},{name:"rightWavelength",type:"int",default:512},{name:"rightPhase",type:"float",default:.5}],run(e){let n=new C,s=e.slicesLength,l=e.slicesWidth,r=Array.from({length:s+1},()=>new Array(l+1));{let i=[],o=[],u=e.surfaceLength/s,t=2*Math.PI/(e.leftWavelength/u),m=2*Math.PI/(e.rightWavelength/u),c=e.leftPhase*2*Math.PI,f=e.rightPhase*2*Math.PI;for(let a=0;a<=s;a++)i[a]=new d(0,a*u,e.leftHeight+Math.sin(c)*e.leftAmplitude),o[a]=new d(e.surfaceWidth,a*u,e.rightHeight+Math.sin(f)*e.rightAmplitude),c+=t,f+=m;for(let a=0;a<=s;a++)for(let p=0;p<=l;p++){let y=p/l;r[a][p]=new d(i[a].x+(o[a].x-i[a].x)*y,i[a].y+(o[a].y-i[a].y)*y,i[a].z+(o[a].z-i[a].z)*y)}}n.startMap();for(let i=0;i<s;i++)for(let o=0;o<l;o++)n.triPrism("z",0,r[i][o+1],r[i][o],r[i+1][o],!1),n.triPrism("z",0,r[i+1][o],r[i+1][o+1],r[i][o+1],!1);return n.endMap(),n}};function Ue(e){if(Number.isNaN(e))return"NaN";if(e===1/0)return"Infinity";if(e===-1/0)return"-Infinity";if(e===0)return Object.is(e,-0)?"-0.0":"0.0";let n=Math.abs(e);if(n>=.001&&n<1e7){let r=String(e);return r.includes(".")?r:r+".0"}let[s,l]=e.toExponential().split("e");return s.includes(".")||([s,l]=e.toExponential(1).split("e")),s+"E"+Number(l)}var Se={id:"extrude-radius-factor",javaClass:"ExtrudeRadiusFactorCalculator",kind:"text",title:"Extrude radius factor",description:"Calculator (no brushes): the extrudeRadiusFactor that makes the extruded top slices of a pipe/bowl/volcano reach a given lip offset.",params:[{name:"radius",type:"int",default:128},{name:"slices",type:"int",default:8},{name:"extrudeTopNSlices",type:"int",default:2},{name:"lipOffset",type:"int",default:8}],run(e){let n=new d(e.radius,0,0);n=x(b,Math.PI*e.extrudeTopNSlices/(2*e.slices)).transform(n);let l=new d(e.radius+e.lipOffset,0,0),r=new d(n.x-n.z,n.y,n.z+n.x),i=Math.sqrt((n.x-l.x)*(n.x-l.x)+(n.z-l.z)*(n.z-l.z)),o=Math.sqrt((l.x-r.x)*(l.x-r.x)+(l.z-r.z)*(l.z-r.z)),u=Math.sqrt((r.x-n.x)*(r.x-n.x)+(r.z-n.z)*(r.z-n.z)),t=(i*i+u*u-o*o)/(2*i*u),m=Math.acos(t),c=Math.sin(m),a=i/(2*c)/e.radius;return{warnings:[],brushCount:0,value:a,toString(){return"extrudeRadiusFactor: "+Ue(a)+`
+`}}}};var H=[{title:"Basic shapes",generators:[ne,oe,ie,le]},{title:"Ramps and pipes",generators:[ue,fe,ce,de]},{title:"Bowls and volcanoes",generators:[me,pe,he,ye,we]},{title:"Corkscrews",generators:[ge,Y,xe,Pe]},{title:"Terrain",generators:[ve]},{title:"Tools",generators:[Se]}],We=H.flatMap(e=>e.generators);function K(e){return We.find(n=>n.id===String(e).toLowerCase())}function Ce(e,n){let s=K(e);if(!s)throw new Error(`Unknown generator "${e}"`);let l=s.run(n),r=l.toString();if(/NaN|Infinity|undefined/.test(r))throw new Error("These parameters produce invalid geometry (division by zero or similar). Check for zero values.");return{map:r,warnings:l.warnings,brushCount:l.brushCount,kind:s.kind??"map"}}var qe=!0,F=e=>document.querySelector(e),T=(e,n={},...s)=>{let l=document.createElement(e);for(let[r,i]of Object.entries(n))r==="class"?l.className=i:r==="text"?l.textContent=i:i===!0?l.setAttribute(r,""):i!==!1&&i!=null&&l.setAttribute(r,i);return s.forEach(r=>l.append(r)),l},Re=e=>{let n=e.replace(/([A-Z])/g," $1").toLowerCase();return n[0].toUpperCase()+n.slice(1)},Oe="urt-brush-generators:v1",X={};try{X=JSON.parse(localStorage.getItem(Oe))||{}}catch{X={}}var Me=()=>{try{localStorage.setItem(Oe,JSON.stringify(X))}catch{}},_e=e=>{let n=X[e.id]||{},s={};for(let l of e.params){let r=n[l.name];s[l.name]=(l.type==="bool"?typeof r=="boolean":typeof r=="number"&&Number.isFinite(r))?r:l.default}return s},E=null,D="",ze=0,Ae=0,Ie=H.flatMap(e=>e.generators);function Je(){let e=F("#shape-list"),n=F("#shape-select");for(let s of H){e.append(T("h2",{text:s.title}));let l=T("ul"),r=T("optgroup",{label:s.title});for(let i of s.generators){let o=T("button",{type:"button","data-id":i.id,text:i.title});o.addEventListener("click",()=>Fe(i.id)),l.append(T("li",{},o)),r.append(T("option",{value:i.id,text:i.title}))}e.append(l),n.append(r)}n.addEventListener("change",()=>Fe(n.value))}function Fe(e){location.hash.slice(1)===e?ee(e):location.hash=e}function ee(e){let n=K(e)||Ie[0];E=n,document.querySelectorAll("#shape-list button").forEach(l=>{l.setAttribute("aria-current",String(l.dataset.id===n.id))}),F("#shape-select").value=n.id,F("#gen-title").textContent=n.title,F("#gen-desc").textContent=n.description;let s=n.kind==="text";F("#out-title").textContent=s?"Result":"Output",F("#copy-map").textContent=s?"Copy result":"Copy map text",F("#download").hidden=!qe||s,be(_e(n)),te()}function be(e){let n=F("#params");n.replaceChildren();let s=T("div",{class:"fields"}),l=T("div",{class:"checks"});for(let r of E.params){let i=`f-${r.name}`;if(r.type==="bool"){let o=T("input",{type:"checkbox",id:i,name:r.name});o.checked=e[r.name],l.append(T("label",{class:"check",for:i},o,T("span",{text:Re(r.name)})))}else{let o=T("input",{type:"number",id:i,name:r.name,step:r.type==="int"?"1":"any",inputmode:"decimal",title:r.name});o.value=String(e[r.name]),s.append(T("div",{class:"field"},T("label",{for:i,text:Re(r.name)}),o,T("span",{class:"err",id:`${i}-err`,hidden:!0})))}}s.children.length&&n.append(s),l.children.length&&n.append(l)}function je(){let e={},n=!0;for(let s of E.params){let l=F(`#f-${s.name}`);if(s.type==="bool"){e[s.name]=l.checked;continue}let r=F(`#f-${s.name}-err`),i=l.valueAsNumber,o="";Number.isFinite(i)?s.type==="int"&&!Number.isInteger(i)&&(o="Use a whole number."):o="Enter a number.",l.setAttribute("aria-invalid",o?"true":"false"),o?l.setAttribute("aria-describedby",r.id):l.removeAttribute("aria-describedby"),r.textContent=o,r.hidden=!o,o?n=!1:e[s.name]=i}return{values:e,ok:n}}var Xe=e=>`node cli.js ${E.id} ${E.params.map(n=>String(e[n.name])).join(" ")}`;function te(){let{values:e,ok:n}=je(),s=F("#out"),l=F("#notes"),r=F("#stats");if(l.replaceChildren(),!n){s.dataset.state="error",r.textContent="",l.append(T("div",{class:"note error",role:"alert",text:"Fix the highlighted fields to generate output."})),D="";return}X[E.id]=e,Me();try{let i=Ce(E.id,e);D=i.map,s.dataset.state="ok",s.value=i.map;let o=i.map.split(`
+`).length-1;r.textContent=i.kind==="text"?"":`${i.brushCount} brushes \xB7 ${o} lines`;for(let u of i.warnings)/^Wrote \d+ brushes\.?$/.test(u)||l.append(T("div",{class:"note warn",text:u.replace(/^WARNING: /,"")}))}catch(i){D="",s.dataset.state="error",r.textContent="",l.append(T("div",{class:"note error",role:"alert",text:i.message}))}}function $e(){clearTimeout(ze),ze=setTimeout(te,200)}function J(e){let n=F("#status");n.textContent=e,clearTimeout(Ae),Ae=setTimeout(()=>{n.textContent=""},2200)}async function Te(e,n){try{await navigator.clipboard.writeText(e),J(n);return}catch{}let s=document.createElement("textarea");s.value=e,s.setAttribute("readonly",""),s.style.cssText="position:fixed;opacity:0;top:0;left:0",document.body.append(s),s.select();let l=!1;try{l=document.execCommand("copy")}catch{l=!1}if(s.remove(),l)J(n);else{let r=F("#out");r.focus(),r.select(),J("Select the text and copy it with Ctrl+C.")}}function Ve(){F("#copy-map").addEventListener("click",()=>{if(!D){J("Nothing to copy yet.");return}Te(D,"Copied.")}),F("#copy-cmd").addEventListener("click",()=>{let{values:n,ok:s}=je();if(!s){J("Fix the highlighted fields first.");return}Te(Xe(n),"Command copied.")}),F("#download").addEventListener("click",()=>{if(!D){J("Nothing to download yet.");return}let n=URL.createObjectURL(new Blob([D],{type:"text/plain"})),s=T("a",{href:n,download:`${E.id}.map`});document.body.append(s),s.click(),s.remove(),setTimeout(()=>URL.revokeObjectURL(n),1e3)}),F("#reset").addEventListener("click",()=>{delete X[E.id],Me(),be(_e(E)),te()});let e=F("#params");e.addEventListener("input",$e),e.addEventListener("submit",n=>n.preventDefault())}Je();Ve();window.addEventListener("hashchange",()=>ee(location.hash.slice(1)));ee(location.hash.slice(1)||Ie[0].id);})();
+</script>
+
+</body>
+</html>

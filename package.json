@@ -1,0 +1,15 @@
+{
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  },
+  "name": "urt-brush-generators",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Quake 3 / Urban Terror .map brush generators (JavaScript port of Nerius Landys's Java generators)",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/parity.mjs"
+  },
+  "license": "BSD-3-Clause"
+}
